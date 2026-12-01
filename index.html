@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>OpenCode 模型列表 · Inference Models</title>
 <meta name="description" content="从 https://opencode.ai/inference/v1/models 获取并浏览 OpenCode 推理模型列表，支持多维过滤与详情查看。">
+<!-- 版本信息：部署工作流会把下面两处 content 替换为实际提交与构建时间 -->
+<meta name="application-version" content="dev">
+<meta name="application-build-time" content="">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7f9">
 <script>
@@ -137,6 +140,18 @@ try {
   .sub{margin:2px 0 0; color:var(--text-soft); font-size:.8125rem}
   .sub code{font-family:var(--mono); font-size:.75rem; background:var(--bg-soft); padding:1px 6px; border-radius:5px; color:var(--text-soft)}
   .top-actions{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+  .ver{
+    display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:0 10px;
+    background:var(--bg-elev); border:1px solid var(--border); border-radius:9px;
+    font-family:var(--mono); font-size:.75rem; color:var(--text-soft);
+    text-decoration:none; white-space:nowrap;
+    transition:background-color .15s, border-color .15s, color .15s;
+  }
+  a.ver:hover{background:var(--bg-hover); border-color:var(--border-strong); color:var(--text)}
+  .ver:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .ver .dot{width:6px; height:6px; border-radius:50%; background:var(--green); flex:none}
+  .ver.dev .dot{background:var(--text-faint)}
+  .ver b{font-weight:600; color:var(--text)}
 
   .btn{
     display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:0 12px;
@@ -415,6 +430,10 @@ try {
       </div>
     </div>
     <div class="top-actions">
+      <a class="ver" id="ver" href="https://github.com/menglingjie/opencode-models" target="_blank" rel="noopener" title="当前部署版本">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="verLabel">本地开发</span>
+      </a>
       <button class="btn" id="btnCopyAll" type="button" title="复制全部模型的 JSON">
         <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         复制 JSON
@@ -587,6 +606,22 @@ try {
   const themeMeta = document.querySelector('meta[name="color-scheme"]');
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   const dialogEl = $("#modelDialog");
+
+  // 版本徽标：meta 由部署工作流注入；本地直接打开时保持“本地开发”
+  {
+    const verEl = $("#ver");
+    const buildSha = ($('meta[name="application-version"]')?.content || "").trim();
+    const buildTime = ($('meta[name="application-build-time"]')?.content || "").trim();
+    if (verEl && buildSha && buildSha !== "dev") {
+      const shortSha = buildSha.slice(0, 7);
+      $("#verLabel").innerHTML = `版本 <b>${esc(shortSha)}</b>`;
+      verEl.href = `https://github.com/menglingjie/opencode-models/commit/${encodeURIComponent(buildSha)}`;
+      verEl.title = `构建于 ${buildTime || "未知时间"}\n提交 ${buildSha}\n点击查看该次提交`;
+    } else if (verEl) {
+      verEl.classList.add("dev");
+      verEl.title = "本地开发预览，非 GitHub Pages 部署版本";
+    }
+  }
 
   const store = {
     get() { try { return localStorage.getItem(THEME_KEY); } catch { return null; } },

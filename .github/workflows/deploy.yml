@@ -37,6 +37,17 @@ jobs:
           # .nojekyll 可选，缺失时不报错
           cp .nojekyll _site/ 2>/dev/null || true
 
+      - name: 注入版本信息
+        run: |
+          BUILD_TIME="$(date -u '+%Y-%m-%d %H:%M UTC')"
+          sed -i \
+            -e "s|name=\"application-version\" content=\"dev\"|name=\"application-version\" content=\"${GITHUB_SHA}\"|" \
+            -e "s|name=\"application-build-time\" content=\"\"|name=\"application-build-time\" content=\"${BUILD_TIME}\"|" \
+            _site/index.html
+          grep -q "name=\"application-version\" content=\"${GITHUB_SHA}\"" _site/index.html \
+            || { echo "::error::版本信息注入失败"; exit 1; }
+          echo "已注入版本：${GITHUB_SHA:0:7}（${BUILD_TIME}）"
+
       - name: 上传静态文件
         uses: actions/upload-pages-artifact@v3
         with:
