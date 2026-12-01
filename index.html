@@ -432,7 +432,7 @@ try {
     <div class="top-actions">
       <a class="ver" id="ver" href="https://github.com/menglingjie/opencode-models" target="_blank" rel="noopener" title="当前部署版本">
         <span class="dot" aria-hidden="true"></span>
-        <span id="verLabel">本地开发</span>
+        <span id="verLabel">版本未知</span>
       </a>
       <button class="btn" id="btnCopyAll" type="button" title="复制全部模型的 JSON">
         <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -619,7 +619,7 @@ try {
       verEl.title = `构建于 ${buildTime || "未知时间"}\n提交 ${buildSha}\n点击查看该次提交`;
     } else if (verEl) {
       verEl.classList.add("dev");
-      verEl.title = "本地开发预览，非 GitHub Pages 部署版本";
+      verEl.title = "未检测到构建版本信息：本地直接打开，或站点不是通过 GitHub Actions 部署的";
     }
   }
 

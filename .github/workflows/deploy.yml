@@ -18,17 +18,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # 构建与上传拆成独立 job：upload-pages-artifact 完成后，
+  # 下一个 job 启动有数秒间隔，避免 deploy-pages 立即查询时
+  # 找不到刚上传的 artifact（actions/deploy-pages#451）。
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: 检出源码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: 配置 Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: 准备站点目录
         run: |
@@ -49,11 +49,18 @@ jobs:
           echo "已注入版本：${GITHUB_SHA:0:7}（${BUILD_TIME}）"
 
       - name: 上传静态文件
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           # 只发布 _site，避免 README 等仓库文件被公开
           path: '_site'
 
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: 发布到 GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
