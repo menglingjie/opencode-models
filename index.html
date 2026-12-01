@@ -234,7 +234,7 @@ try {
 
   /* ---------- Table ---------- */
   .tablewrap{overflow-x:auto; border-top:1px solid var(--border); container-type:inline-size}
-  table{width:100%; border-collapse:collapse; min-width:1080px}
+  table{width:100%; border-collapse:collapse; min-width:1180px}
   thead th{
     position:sticky; top:0; z-index:2; background:var(--bg-soft);
     text-align:left; font-size:.72rem; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
@@ -261,6 +261,10 @@ try {
   .num{font-variant-numeric:tabular-nums; font-weight:600; font-size:.8125rem}
   .num small{display:block; font-weight:400; color:var(--text-faint); font-size:.69rem; font-family:var(--mono)}
   .date{color:var(--text-soft); font-size:.78rem; font-variant-numeric:tabular-nums}
+  .score{font-variant-numeric:tabular-nums; font-weight:700; font-size:.9rem; line-height:1.25}
+  .score .rk{display:inline-block; margin-left:5px; padding:0 5px; border-radius:5px; background:var(--accent-soft); color:var(--accent-text); font-size:.66rem; font-weight:700; vertical-align:1px}
+  .score small{display:block; font-weight:400; color:var(--text-faint); font-size:.69rem; font-family:var(--mono); margin-top:1px; white-space:nowrap}
+  .score.none{color:var(--text-faint); font-weight:500}
 
   .badges{display:flex; gap:4px; flex-wrap:wrap}
   .b{
@@ -346,6 +350,12 @@ try {
   .kv dt{color:var(--text-faint); font-size:.72rem; font-weight:600; margin:0 0 3px}
   .kv dd{margin:0; font-size:.8125rem; font-weight:600; overflow-wrap:anywhere}
   .kv dd.mono{font-family:var(--mono); font-size:.75rem; font-weight:500}
+  .grades{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:6px}
+  .grade{display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 11px; background:var(--bg); border:1px solid var(--border); border-radius:9px; font-size:.78rem}
+  .grade span{color:var(--text-soft); overflow-wrap:anywhere}
+  .grade b{font-variant-numeric:tabular-nums; color:var(--text)}
+  .srcnote{margin:0; color:var(--text-faint); font-size:.75rem; line-height:1.65}
+  .srcnote a{color:var(--accent-text)}
   .kv dd .sub{font-weight:400; color:var(--text-faint); font-size:.72rem; display:block; margin-top:2px}
 
   .codeblock{
@@ -426,7 +436,7 @@ try {
       <div class="logo">OC</div>
       <div>
         <h1>OpenCode 推理模型列表</h1>
-        <p class="sub">数据来源 <code>https://opencode.ai/inference/v1/models</code></p>
+        <p class="sub">数据来源 <code>https://opencode.ai/inference/v1/models</code> · 评分数据 <a href="https://menglingjie.github.io/mei/data/models.json" target="_blank" rel="noopener" style="color:inherit">Mei</a></p>
       </div>
     </div>
     <div class="top-actions">
@@ -494,6 +504,7 @@ try {
           <option value="context">上下文窗口 ↓</option>
           <option value="output">最大输出 ↓</option>
           <option value="price">输入价格 ↑</option>
+          <option value="score">Mei 评分 ↓</option>
           <option value="release">发布时间 ↓</option>
         </select>
       </div>
@@ -539,6 +550,7 @@ try {
               <th scope="col" class="sortable" data-sort="output" style="min-width:100px"><button type="button">最大输出 <span class="arrow" aria-hidden="true">▲</span></button></th>
               <th scope="col" style="min-width:170px">输入模态</th>
               <th scope="col" style="min-width:190px">能力</th>
+              <th scope="col" class="sortable" data-sort="score" style="min-width:120px"><button type="button" title="来自 Mei 综合能力评分，越高越好">Mei 评分 <span class="arrow" aria-hidden="true">▲</span></button></th>
               <th scope="col" class="sortable" data-sort="price" style="min-width:140px"><button type="button">价格 / 1M tokens <span class="arrow" aria-hidden="true">▲</span></button></th>
               <th scope="col" class="sortable" data-sort="release" style="min-width:110px"><button type="button">发布时间 <span class="arrow" aria-hidden="true">▲</span></button></th>
               <th scope="col" style="min-width:70px">操作</th>
@@ -577,6 +589,8 @@ try {
   "use strict";
 
   const API_URL = "https://opencode.ai/inference/v1/models";
+  const MEI_MODELS_URL = "https://menglingjie.github.io/mei/data/models.json";
+  const MEI_BENCH_URL = "https://menglingjie.github.io/mei/data/benchmarks.json";
   const PROVIDER_NAMES = {
     anthropic: "Anthropic", openai: "OpenAI", google: "Google", xai: "xAI",
     zhipuai: "智谱 GLM", moonshotai: "Moonshot", minimax: "MiniMax", alibaba: "阿里 Qwen",
@@ -634,6 +648,12 @@ try {
     q: "", provider: "", family: "", modality: "", api: "", price: "", ctx: "",
     caps: new Set(), sort: "default", sortDir: "asc", page: 1, size: 25
   };
+
+  // Mei 评分数据：按 opencode 模型 ID 索引，未匹配到评分的模型不会出现在 Map 中
+  let SCORE_BY_MODEL = new Map();
+  let MEI_META = null;
+  let BENCH_BY_ID = new Map();
+  let scoreLoadToken = 0;
 
   /* ---------------- helpers ---------------- */
   const fmtNum = (n) => (n === null || n === undefined || n === "") ? "—" : nf.format(Number(n));
@@ -702,6 +722,105 @@ try {
   const structuredOk = (m) => m.capabilities && m.capabilities.structured_output === true;
   const apiFormats = (m) => Object.keys(m.api || {});
 
+  /* ---------------- Mei score matching ---------------- */
+  // 去掉 “free” 这类不影响模型能力的修饰词；厂商名与版本号差异允许作为匹配噪声
+  const SCORE_NOISE = new Set(["free"]);
+  const SCORE_EXTRA_OK = new Set([
+    "anthropic", "openai", "google", "meta", "deepseek", "moonshot", "moonshotai",
+    "xiaomi", "zhipu", "zhipuai", "xai", "alibaba", "thinkingmachines", "thinking",
+    "machines", "nvidia", "mistral", "mistralai", "minimax", "reflection", "recursive",
+    "cohere", "voyageai", "baai", "tencent", "typesafe", "meituan", "bytedance"
+  ]);
+  const scoreTokens = (s) => String(s ?? "").toLowerCase()
+    .replace(/&/g, " and ")
+    .split(/[^a-z0-9.]+/)
+    .filter(t => t && !SCORE_NOISE.has(t));
+  const isVersionToken = (t) => /^v?\d+(?:\.\d+)*$/.test(t);
+
+  // 返回匹配分数；-1 表示不匹配。词序无关（如 “GPT Sol 6.2” ↔ “GPT-6.2 Sol”）
+  function matchScore(meiName, candidate) {
+    const a = new Set(scoreTokens(meiName));
+    const b = new Set(scoreTokens(candidate));
+    if (!a.size || !b.size) return -1;
+    let overlap = 0;
+    a.forEach(t => { if (b.has(t)) overlap++; });
+    const onlyA = [...a].filter(t => !b.has(t));
+    const onlyB = [...b].filter(t => !a.has(t));
+    if (!onlyA.length && !onlyB.length) return 1000 + overlap;
+    const okExtra = (extra) => extra.every(t => isVersionToken(t) || SCORE_EXTRA_OK.has(t));
+    if (!onlyB.length && okExtra(onlyA)) return 500 + overlap * 10 - onlyA.length;
+    if (!onlyA.length && okExtra(onlyB)) return 500 + overlap * 10 - onlyB.length;
+    return -1;
+  }
+
+  function entryMatchScore(entry, m) {
+    let best = -1;
+    for (const field of [m.name, m.id, m.canonical_id]) {
+      if (!field) continue;
+      best = Math.max(best, matchScore(entry.name, field));
+      if (entry.id && entry.id !== entry.name) best = Math.max(best, matchScore(entry.id, field));
+    }
+    return best;
+  }
+
+  function buildScoreIndex() {
+    SCORE_BY_MODEL = new Map();
+    if (!MEI_META || !MEI_META.models.length) return;
+    for (const m of ALL) {
+      let best = null;
+      for (const entry of MEI_META.models) {
+        const s = entryMatchScore(entry, m);
+        if (s < 0) continue;
+        if (!best || s > best.s || (s === best.s && (entry.rank ?? 999) < (best.entry.rank ?? 999))) {
+          best = { s, entry };
+        }
+      }
+      if (best) SCORE_BY_MODEL.set(m.id, best.entry);
+    }
+  }
+
+  const scoreOf = (m) => SCORE_BY_MODEL.get(m.id) || null;
+
+  async function loadScores() {
+    const token = ++scoreLoadToken;
+    const signal = typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(15000) : undefined;
+    const opts = { headers: { "Accept": "application/json" }, cache: "no-store", signal };
+    try {
+      const [modelsRes, benchRes] = await Promise.all([
+        fetch(MEI_MODELS_URL, opts),
+        fetch(MEI_BENCH_URL, opts).catch(() => null)
+      ]);
+      if (!modelsRes.ok) throw new Error("HTTP " + modelsRes.status + " " + modelsRes.statusText);
+      const modelsJson = await modelsRes.json();
+      if (token !== scoreLoadToken) return;
+      let benchJson = null;
+      try { if (benchRes && benchRes.ok) benchJson = await benchRes.json(); } catch {}
+      const meiModels = Array.isArray(modelsJson.models)
+        ? modelsJson.models.filter(x => x && Number.isFinite(Number(x.score)))
+        : [];
+      if (!meiModels.length) throw new Error("评分数据为空");
+      MEI_META = {
+        models: meiModels,
+        generatedAt: modelsJson.generatedAt || "",
+        schemaVersion: modelsJson.schemaVersion || ""
+      };
+      BENCH_BY_ID = new Map();
+      if (benchJson && Array.isArray(benchJson.benchmarks)) {
+        for (const b of benchJson.benchmarks) if (b && b.id) BENCH_BY_ID.set(b.id, b);
+      }
+      buildScoreIndex();
+      renderStats();
+      render();
+    } catch (e) {
+      if (token !== scoreLoadToken) return;
+      MEI_META = null;
+      SCORE_BY_MODEL = new Map();
+      console.warn("Mei 评分数据加载失败：", e);
+      renderStats();
+      render();
+    }
+  }
+
   /* ---------------- data ---------------- */
   let activeLoad = null;
 
@@ -735,6 +854,7 @@ try {
       render();
       $("#errHost").style.display = "none";
       $("#tableHost").style.display = "";
+      loadScores();
     } catch (e) {
       if (e.name === "AbortError" || activeLoad !== controller) return;
       console.error(e);
@@ -755,7 +875,7 @@ try {
 
   function setLoading() {
     const tb = $("#tbody");
-    tb.innerHTML = Array.from({ length: 8 }).map(() => `<tr><td colspan="9"><div class="skel" style="margin:4px 0"></div></td></tr>`).join("");
+    tb.innerHTML = Array.from({ length: 8 }).map(() => `<tr><td colspan="10"><div class="skel" style="margin:4px 0"></div></td></tr>`).join("");
     $("#countInfo").textContent = "加载中…";
     $("#pager").replaceChildren();
   }
@@ -773,12 +893,16 @@ try {
     const open = ALL.filter(m => m.open_weights).length;
     const provs = new Set(ALL.map(providerOf)).size;
     const ctxMax = Math.max(...ALL.map(m => (m.limit && m.limit.context) || 0));
+    const scored = ALL.filter(m => SCORE_BY_MODEL.has(m.id)).length;
     const cards = [
       ["模型总数", ALL.length, "个"],
       ["提供商", provs, "家"],
       ["免费模型", free, "个"],
       ["开放权重", open, "个"],
       ["最大上下文", fmtCtx(ctxMax), "tokens"],
+      MEI_META
+        ? ["Mei 评分", scored, "个模型有评分"]
+        : ["Mei 评分", "—", "未加载"],
       ["最后更新", timeFmt.format(new Date()), ""]
     ];
     $("#stats").innerHTML = cards.map(c => `
@@ -830,6 +954,17 @@ try {
         const r = f(a, b);
         return r !== 0 ? r * dir : collator.compare(String(a.id), String(b.id));
       });
+    } else if (state.sort === "score") {
+      list = list.toSorted((a, b) => {
+        const x = scoreOf(a), y = scoreOf(b);
+        if (!x || !y) {
+          if (!x && !y) return collator.compare(String(a.id), String(b.id));
+          // 无评分始终排在最后，不随升/降序翻转
+          return x ? -1 : 1;
+        }
+        const r = (x.score - y.score) * dir;
+        return r !== 0 ? r : collator.compare(String(a.id), String(b.id));
+      });
     }
     return list;
   }
@@ -871,6 +1006,13 @@ try {
       ${extra.length ? `<div class="price-out" style="font-size:.69rem;color:var(--text-faint)">${extra.map(esc).join(" · ")}</div>` : ""}</div>`;
   }
 
+  function scoreCell(m) {
+    const s = scoreOf(m);
+    if (!s) return `<span class="score none" title="未匹配到 Mei 评分数据">—</span>`;
+    const rank = esc(s.rank);
+    return `<div class="score" title="Mei 综合评分 ${Number(s.score).toFixed(2)}，排名 #${rank}">${Number(s.score).toFixed(1)}<span class="rk">#${rank}</span><small>${esc(s.lab || "Mei")}</small></div>`;
+  }
+
   function render() {
     const list = filtered();
     const totalPages = Math.max(1, Math.ceil(list.length / state.size));
@@ -880,7 +1022,7 @@ try {
 
     const tb = $("#tbody");
     if (!rows.length) {
-      tb.innerHTML = `<tr><td colspan="9"><div class="empty"><div class="big" aria-hidden="true">🔍</div><h3>没有匹配的模型</h3><div>试试放宽筛选条件，或 <a href="#" id="clearAll">清除全部筛选</a>。</div></div></td></tr>`;
+      tb.innerHTML = `<tr><td colspan="10"><div class="empty"><div class="big" aria-hidden="true">🔍</div><h3>没有匹配的模型</h3><div>试试放宽筛选条件，或 <a href="#" id="clearAll">清除全部筛选</a>。</div></div></td></tr>`;
       const ca = $("#clearAll"); if (ca) ca.onclick = (e) => { e.preventDefault(); resetFilters(); };
     } else {
       tb.innerHTML = rows.map((m, idx) => {
@@ -909,6 +1051,7 @@ try {
           </td>
           <td data-label="输入模态">${modBadges(m)}</td>
           <td data-label="能力">${capBadges(m)}</td>
+          <td data-label="Mei 评分">${scoreCell(m)}</td>
           <td data-label="价格 / 1M tokens">${priceCell(m)}</td>
           <td data-label="发布时间"><span class="date">${esc(m.release_date || "—")}</span></td>
           <td data-label="操作"><button class="btn" type="button" data-detail="${esc(m.id)}">详情</button></td>
@@ -979,6 +1122,7 @@ try {
     { id: "caps", label: "能力与模态" },
     { id: "cost", label: "价格" },
     { id: "api", label: "API 接入" },
+    { id: "score", label: "Mei 评分" },
     { id: "raw", label: "原始 JSON" }
   ];
   let currentModel = null, currentTab = "overview";
@@ -1040,6 +1184,7 @@ try {
         ["规范 ID", m.canonical_id || "—", true],
         ["提供商", providerOf(m)],
         ["模型系列", m.family || "—", true],
+        ["Mei 评分", scoreOf(m) ? `#${scoreOf(m).rank} · ${Number(scoreOf(m).score).toFixed(1)}` : "—"],
         ["类型", m.type || "—"],
         ["归属", m.owned_by || "—"],
         ["上下文窗口", fmtNum((m.limit || {}).context)],
@@ -1145,6 +1290,37 @@ try {
         </div>`;
       }).join("") : `<div class="empty"><div class="big">🚫</div><h3>该模型未声明 API 接入信息</h3></div>`;
     }
+    else if (currentTab === "score") {
+      const s = scoreOf(m);
+      if (!s) {
+        b.innerHTML = `<div class="empty"><div class="big" aria-hidden="true">📊</div><h3>未匹配到 Mei 评分</h3><div>Mei 数据集当前收录 ${MEI_META ? MEI_META.models.length : 0} 个模型，未包含该模型或名称无法对应。<br><a href="${MEI_MODELS_URL}" target="_blank" rel="noopener">查看 Mei 评分数据</a></div></div>`;
+        return;
+      }
+      const grades = Object.entries(s.grades || {}).sort((x, y) => Number(y[1]) - Number(x[1]));
+      const meta = [
+        ["Mei 排名", `#${s.rank}`],
+        ["综合评分", Number(s.score).toFixed(2)],
+        ["实验室", s.lab || "—"],
+        ["Benchmark 数", s.benchmarkCount ?? grades.length],
+        ["相对成本", s.cost == null ? "—" : Number(s.cost).toFixed(2)],
+        ["相对 Token", s.tokens == null ? "—" : Number(s.tokens).toFixed(2)],
+        ["Mei 模型名", s.name || "—"],
+        ["数据生成时间", MEI_META && MEI_META.generatedAt ? new Date(MEI_META.generatedAt).toLocaleString("zh-CN") : "—"]
+      ];
+      b.innerHTML = `
+        <div class="sec"><h4>Mei 综合评分</h4><dl class="kv">
+          ${meta.map(x => `<div><dt>${x[0]}</dt><dd>${esc(x[1])}</dd></div>`).join("")}
+        </dl></div>
+        <div class="sec"><h4>Benchmark 标准化成绩</h4>
+          ${grades.length ? `<div class="grades">${grades.map(([id, v]) => {
+            const nm = (BENCH_BY_ID.get(id) || {}).name || id;
+            return `<div class="grade"><span>${esc(nm)}</span><b>${Number(v).toFixed(2)}</b></div>`;
+          }).join("")}</div>` : `<div class="codeblock">该模型暂无 Benchmark 成绩明细。</div>`}
+        </div>
+        <div class="sec"><h4>数据来源</h4>
+          <p class="srcnote">来自 <a href="${MEI_MODELS_URL}" target="_blank" rel="noopener">Mei 结构化评分数据集</a>。评分、成本与 Token 指标沿用 Mei 项目口径，不应直接解释为绝对能力分、真实美元成本或原始 Token 数。<br>Schema ${esc(MEI_META ? MEI_META.schemaVersion || "—" : "—")} · 数据生成 ${esc(MEI_META ? MEI_META.generatedAt || "—" : "—")}</p>
+        </div>`;
+    }
     else {
       b.innerHTML = `<div class="sec"><h4>原始 JSON</h4><div class="codeblock">${esc(JSON.stringify(m, null, 2))}</div></div>`;
     }
@@ -1248,7 +1424,7 @@ try {
 
   $("#sortSel").addEventListener("change", e => {
     state.sort = e.target.value;
-    if (state.sort !== "default" && ["context", "output", "price", "release"].includes(state.sort)) state.sortDir = "desc";
+    if (state.sort !== "default" && ["context", "output", "price", "score", "release"].includes(state.sort)) state.sortDir = "desc";
     else state.sortDir = "asc";
     state.page = 1; render();
   });
@@ -1256,8 +1432,8 @@ try {
   $$("thead th.sortable button").forEach(btn => btn.addEventListener("click", () => {
     const k = btn.closest("th").dataset.sort;
     if (state.sort === k) state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
-    else { state.sort = k; state.sortDir = ["context", "output", "price", "release"].includes(k) ? "desc" : "asc"; }
-    $("#sortSel").value = ["name", "provider", "context", "output", "price", "release"].includes(state.sort) ? state.sort : "default";
+    else { state.sort = k; state.sortDir = ["context", "output", "price", "score", "release"].includes(k) ? "desc" : "asc"; }
+    $("#sortSel").value = ["name", "provider", "context", "output", "price", "score", "release"].includes(state.sort) ? state.sort : "default";
     state.page = 1; render();
   }));
 
