@@ -153,3 +153,17 @@ https://<你的用户名>.github.io/<仓库名>/
   不经过本仓库的构建流程，因此 Mei 数据集更新后刷新页面即可看到最新评分。
 - `.nojekyll` 用于在分支部署时跳过 Jekyll 处理，避免隐藏文件或下划线目录被忽略。
 - 主题等状态存于浏览器 `localStorage`，与部署方式无关。
+
+## 访问量统计
+
+使用 [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/)（免费、无 Cookie、不采集个人数据），已接入在 `index.html` 末尾：
+
+```html
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "83e4a2f02b8849cdb2e45ec8b38e271c"}'></script>
+```
+
+token 是公开的站点标识，不是密钥，写进 HTML 没有安全问题。数据在 Cloudflare 控制台
+**Web Analytics** 里查看（首次上报约 1 分钟延迟）；验证是否生效可在 DevTools 的 Network 面板过滤 `beacon`，
+应能看到 `beacon.min.js` 请求。
+
+若需换成别的 token：控制台 **Web Analytics → 添加站点**，填入站点地址后选择 JS 方式（手动安装）即可拿到新 token。
